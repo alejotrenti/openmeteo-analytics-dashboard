@@ -62,7 +62,8 @@ with DAG(
     start_date=datetime(2026, 6, 1),
     schedule="@hourly",
     catchup=False,
-    is_paused_upon_creation=False
+    is_paused_upon_creation=False,
+    max_active_runs=1
 ) as dag:
 
     cargar_datos = PythonOperator(

@@ -5,7 +5,7 @@ from datetime import datetime
 from airflow import DAG
 from airflow.operators.python import PythonOperator
 from sqlalchemy import create_engine, text
-
+from airflow.sensors.external_task import ExternalTaskSensor
 
 DB_URI = "postgresql+psycopg2://airflow:airflow@postgres:5432/airflow_db"
 
@@ -134,21 +134,22 @@ with DAG(
     schedule="@hourly",
     catchup=False,
     is_paused_upon_creation=False,
-    doc_md="""
-    ### SILVER - OpenMeteo Weather Pipeline
-
-    Transforma datos desde `bronze.weather_raw`:
-
-    - Parseo de JSON
-    - Flatten de daily forecast
-    - Conversión de fechas
-    - Casting seguro a float
-    - Eliminación de registros inválidos
-    - Deduplicación por ciudad + fecha
-    """,
+    max_active_runs=1,
 ) as dag:
+
+    wait_bronze = ExternalTaskSensor(
+        task_id="wait_bronze",
+        external_dag_id="openmeteo_bronze",
+        external_task_id="cargar_bronze",
+        allowed_states=["success"],
+        timeout=600,
+        poke_interval=30,
+        mode="poke"
+    )
 
     transformar_silver_task = PythonOperator(
         task_id="transformar_silver",
         python_callable=transformar_silver,
     )
+
+    wait_bronze >> transformar_silver_task

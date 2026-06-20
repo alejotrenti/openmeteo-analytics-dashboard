@@ -1,99 +1,208 @@
 import streamlit as st
-import pandas as pd
-import matplotlib.pyplot as plt
+import plotly.express as px
 import sys
 import os
 
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
+sys.path.append(
+    os.path.abspath(
+        os.path.join(
+            os.path.dirname(__file__),
+            ".."
+        )
+    )
+)
 
 from db import run_query
 
-st.set_page_config(page_title="Gold Analytics", layout="centered")
+st.set_page_config(
+    page_title="OpenMeteo Analytics",
+    page_icon="🌦️",
+    layout="wide"
+)
 
-st.title("Análisis Climático de Ciudades Argentinas")
+# ----------------------------------
+# DATOS
+# ----------------------------------
 
-st.markdown("""
-Este dashboard presenta información climática procesada mediante un pipeline de ingeniería de datos.
-
-Los datos fueron obtenidos desde la API Open-Meteo, almacenados en PostgreSQL y transformados a través de Apache Airflow siguiendo la arquitectura Bronze → Silver → Gold.
-""")
-
-# CARGA DE DATOS
-
-@st.cache_data
+@st.cache_data(ttl=3600)
 def load_data():
     query = "SELECT * FROM gold.weather_summary"
     return run_query(query)
 
 df = load_data()
 
-st.subheader("📊 Datos Gold")
-st.dataframe(df)
+# ----------------------------------
+# SIDEBAR
+# ----------------------------------
 
-st.subheader("📌 KPIs generales")
+st.sidebar.title("🌦️ OpenMeteo Analytics")
 
-col1, col2, col3 = st.columns(3)
+st.sidebar.success(
+    "Actualización cada hora"
+)
 
-# promedio real de temperaturas máximas
+selected_city = st.sidebar.selectbox(
+    "Seleccionar ciudad",
+    ["Todas"] + list(df["city"].unique())
+)
+
+if selected_city != "Todas":
+    df = df[df["city"] == selected_city]
+
+# ----------------------------------
+# HEADER
+# ----------------------------------
+
+st.title("Análisis Climático de Ciudades Argentinas")
+
+st.markdown("""
+Dashboard desarrollado sobre una arquitectura
+**Bronze → Silver → Gold**
+utilizando:
+
+- Apache Airflow
+- PostgreSQL
+- Python
+- Pandas
+- Streamlit
+""")
+
+st.divider()
+
+# ----------------------------------
+# KPIs
+# ----------------------------------
+
+col1, col2, col3, col4 = st.columns(4)
+
 col1.metric(
-    "Temp máxima promedio",
+    "Temp. máxima promedio",
     f"{df['avg_temp_max'].mean():.2f} °C"
 )
 
-# lluvia total correcta
 col2.metric(
     "Precipitación total",
     f"{df['total_precipitation'].sum():.2f} mm"
 )
 
-# ciudades
 col3.metric(
-    "Ciudades analizadas",
-    df['city'].nunique()
+    "Ciudades",
+    df["city"].nunique()
 )
-
-
-# KPI EXTRA (valor agregado)
-
-st.subheader("📌 Insights adicionales")
-
-col4, col5 = st.columns(2)
 
 col4.metric(
-    "Día más lluvioso (ciudad)",
-    df.loc[df['rainy_days'].idxmax(), 'city']
+    "Días lluviosos",
+    int(df["rainy_days"].sum())
 )
+
+st.divider()
+
+# ----------------------------------
+# INSIGHTS
+# ----------------------------------
+
+col5, col6, col7 = st.columns(3)
 
 col5.metric(
-    "Mayor temp máxima registrada",
-    f"{df['max_temp_max'].max():.2f} °C"
+    "Ciudad más lluviosa",
+    df.loc[
+        df["rainy_days"].idxmax(),
+        "city"
+    ]
 )
 
-st.subheader("📊 Visualizaciones")
+col6.metric(
+    "Mayor temperatura",
+    f"{df['max_temp_max'].max():.1f} °C"
+)
+
+col7.metric(
+    "Menor temperatura",
+    f"{df['min_temp_min'].min():.1f} °C"
+)
+
+st.divider()
+
+# ----------------------------------
+# GRÁFICOS
+# ----------------------------------
 
 col1, col2 = st.columns(2)
 
 with col1:
-    fig, ax = plt.subplots(figsize=(6, 3))
-    df.plot(x="city", y="avg_temp_max", kind="bar", ax=ax)
-    ax.set_title("Temp máxima promedio")
-    st.pyplot(fig)
+
+    fig = px.bar(
+        df,
+        x="city",
+        y="avg_temp_max",
+        title="Temperatura máxima promedio"
+    )
+
+    st.plotly_chart(
+        fig,
+        use_container_width=True
+    )
 
 with col2:
-    fig2, ax2 = plt.subplots(figsize=(6, 3))
-    df.plot(x="city", y="total_precipitation", kind="bar", ax=ax2, color="skyblue")
-    ax2.set_title("Precipitación total")
-    st.pyplot(fig2)
 
-st.divider()
+    fig2 = px.bar(
+        df,
+        x="city",
+        y="total_precipitation",
+        title="Precipitación acumulada"
+    )
+
+    st.plotly_chart(
+        fig2,
+        use_container_width=True
+    )
 
 col3, col4 = st.columns(2)
 
 with col3:
-    fig3, ax3 = plt.subplots(figsize=(6, 3))
-    df.plot(x="city", y="rainy_days", kind="bar", ax=ax3, color="green")
-    ax3.set_title("Días de lluvia")
-    st.pyplot(fig3)
+
+    fig3 = px.bar(
+        df,
+        x="city",
+        y="rainy_days",
+        title="Días lluviosos"
+    )
+
+    st.plotly_chart(
+        fig3,
+        use_container_width=True
+    )
 
 with col4:
-    st.metric("Ciudad más lluviosa", df.loc[df['rainy_days'].idxmax(), 'city'])
+
+    fig4 = px.bar(
+        df,
+        x="city",
+        y="temp_range",
+        title="Amplitud térmica"
+    )
+
+    st.plotly_chart(
+        fig4,
+        use_container_width=True
+    )
+
+st.divider()
+
+# ----------------------------------
+# TABLA
+# ----------------------------------
+
+st.subheader("Datos Gold")
+
+st.dataframe(
+    df,
+    use_container_width=True
+)
+
+st.download_button(
+    "Descargar CSV",
+    df.to_csv(index=False),
+    "weather_summary.csv",
+    "text/csv"
+)
